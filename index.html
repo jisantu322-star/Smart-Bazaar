@@ -1232,6 +1232,7 @@
             balance: remoteBalance,
             activeBalance: remoteBalance,
             rechargeBalance: remoteRechargeBalance,
+            totalRecharged: Math.max(Number(remoteUser.totalRecharged || 0), Number(localUser.totalRecharged || 0), remoteRechargeBalance),
             totalIncome: remoteTotalIncome,
             teamCount: remoteUser.teamCount ?? localUser.teamCount ?? 0,
             vipTier: remoteUser.vipTier || (remoteUser.hasVip ? 'VIP1' : (localUser.vipTier || 'VIP0'))
@@ -1410,6 +1411,73 @@
       } catch (_) {}
     }
 
+    function getMemberRechargeVolume(m) {
+      if (!m || typeof m !== 'object') return 0;
+      const storedTotal = Number(m.totalRecharged || 0);
+      const recBal = Number(m.rechargeBalance || 0);
+      const ordersSum = Array.isArray(m.orders)
+        ? m.orders.reduce((s, o) => s + Number(o?.price || 0), 0)
+        : 0;
+      const derived = recBal + ordersSum;
+      return Math.max(storedTotal, derived, recBal);
+    }
+
+    function creditPurchaseReferralCommission(buyerUser, planPrice) {
+      const price = Number(planPrice || 0);
+      if (!buyerUser || price <= 0) return;
+      const allUsers = { ...getUsers(), ...(window.REMOTE_USERS_MAP || {}) };
+      const allList = Object.values(allUsers).filter(u => u && u.phone);
+      const findByRefCode = (code) => {
+        const c = String(code || '').trim().toUpperCase();
+        if (!c) return null;
+        return allList.find(u => String(u.refCode || '').trim().toUpperCase() === c) || null;
+      };
+
+      const rates = [
+        { lvl: 1, rate: 0.10 },
+        { lvl: 2, rate: 0.05 },
+        { lvl: 3, rate: 0.02 }
+      ];
+
+      let currentCode = String(buyerUser.invitedBy || '').trim().toUpperCase();
+      const visited = new Set([String(buyerUser.phone || '').trim()]);
+
+      rates.forEach(({ lvl, rate }) => {
+        if (!currentCode) return;
+        const upline = findByRefCode(currentCode);
+        if (!upline || !upline.phone || visited.has(String(upline.phone).trim())) return;
+        visited.add(String(upline.phone).trim());
+
+        const commAmt = Number((price * rate).toFixed(2));
+        if (commAmt > 0) {
+          const localUsers = getUsers();
+          const baseUpline = localUsers[upline.phone] || upline;
+          const nextBal = Number((Number(baseUpline.balance || 0) + commAmt).toFixed(2));
+          const nextInc = Number((Number(baseUpline.totalIncome || 0) + commAmt).toFixed(2));
+          const nextActs = Array.isArray(baseUpline.activities) ? [...baseUpline.activities] : [];
+          nextActs.unshift({
+            title: `Level ${lvl} Plan Commission (${maskPhone3And3(buyerUser.phone)})`,
+            amount: commAmt,
+            type: 'team',
+            date: getNowISTString()
+          });
+          const updatedUpline = {
+            ...baseUpline,
+            balance: nextBal,
+            activeBalance: nextBal,
+            totalIncome: nextInc,
+            activities: nextActs
+          };
+          localUsers[upline.phone] = updatedUpline;
+          saveUsers(localUsers);
+          if (window.REMOTE_USERS_MAP && window.REMOTE_USERS_MAP[upline.phone]) {
+            window.REMOTE_USERS_MAP[upline.phone] = updatedUpline;
+          }
+        }
+        currentCode = String(upline.invitedBy || '').trim().toUpperCase();
+      });
+    }
+
     function computeTeamLevels(rootUser) {
       const all = { ...getUsers(), ...(window.REMOTE_USERS_MAP || {}) };
       const allList = Object.values(all).filter(u => u && u.phone);
@@ -1457,7 +1525,7 @@
       const commMap = { 1: 0.10, 2: 0.05, 3: 0.02 };
 
       const totalPartners = levels[1].length + levels[2].length + levels[3].length;
-      const recSum = (arr) => arr.reduce((s, u) => s + Number(u.rechargeBalance || 0), 0);
+      const recSum = (arr) => arr.reduce((s, u) => s + getMemberRechargeVolume(u), 0);
       const totalVol = recSum(levels[1]) + recSum(levels[2]) + recSum(levels[3]);
       const earnedEst = (recSum(levels[1]) * commMap[1]) + (recSum(levels[2]) * commMap[2]) + (recSum(levels[3]) * commMap[3]);
 
@@ -1483,7 +1551,7 @@
             <strong>${maskPhone3And3(m.phone)}</strong>
             <small>Level ${lvl} Partner · ${m.vipTier || 'VIP0'}</small>
           </div>
-          <span class="country-code">Recharge ₹${Number(m.rechargeBalance || 0).toLocaleString('en-IN')}</span>
+          <span class="country-code">Recharge ₹${getMemberRechargeVolume(m).toLocaleString('en-IN')}</span>
         </div>
       `).join('');
     }
@@ -1517,6 +1585,7 @@
       user.activities = user.activities || [];
       user.activities.unshift({ title: `Purchased ${p.name}`, amount: -price, type: 'order', date: getNowISTString() });
       saveUser(user);
+      creditPurchaseReferralCommission(user, price);
       renderAllUI();
       showToast(`${p.name} activate ho gaya!`);
       showScreen('screen-orders');
@@ -1784,7 +1853,9 @@
       user.vipTier = plan.vipTier;
       user.activities = user.activities || [];
       user.activities.unshift({ title: `Purchased ${plan.name}`, amount: -plan.price, type: 'order', date: getNowISTString() });
-      saveUser(user); renderAllUI(); showToast(`${plan.name} activate ho gaya!`); showScreen('screen-orders');
+      saveUser(user);
+      creditPurchaseReferralCommission(user, plan.price);
+      renderAllUI(); showToast(`${plan.name} activate ho gaya!`); showScreen('screen-orders');
     }
 
     async function handleRechargeContinue() {
