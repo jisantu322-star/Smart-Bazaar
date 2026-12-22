@@ -1852,7 +1852,7 @@
       window.scrollTo(0, 0);
       renderRechargeOptionsUI();
       renderPlansUI();
-      if (getCurrentUser()) renderAllUI();
+      if (getCurrentUser()) { renderAllUI(); renderRewardsUI(); }
     }
 
     function switchAuthTab(tab) {
@@ -2336,6 +2336,62 @@
         : `<div class="card empty-state"><h3>${filter === 'Team Commission' ? 'No commission records yet' : 'No activity yet'}</h3></div>`;
     }
 
+    function isPartnerActive(u) {
+      if (!u || typeof u !== 'object') return false;
+      const hasOrders = Array.isArray(u.orders) && u.orders.length > 0;
+      const tier = String(u.vipTier || 'VIP0').toUpperCase();
+      return hasOrders || tier !== 'VIP0' || Boolean(u.hasVip);
+    }
+
+    function renderRewardsUI() {
+      const user = getCurrentUser();
+      const rewardsSec = document.getElementById('screen-rewards');
+      if (!user || !rewardsSec) return;
+
+      const levels = computeTeamLevels(user);
+      const allPartners = [...(levels[1] || []), ...(levels[2] || []), ...(levels[3] || [])];
+      const activeCount = allPartners.filter(isPartnerActive).length;
+
+      const activeStatEl = rewardsSec.querySelector('.stats-3 .stat-tile:first-child strong');
+      if (activeStatEl) activeStatEl.innerText = String(activeCount);
+
+      const milestones = [
+        { target: 10, reward: 800 },
+        { target: 25, reward: 1200 },
+        { target: 50, reward: 2400 },
+        { target: 100, reward: 4000 },
+        { target: 200, reward: 8000 },
+        { target: 500, reward: 32000 }
+      ];
+
+      const rows = rewardsSec.querySelectorAll('.milestone-row');
+      let claimable = 0;
+
+      rows.forEach((row, idx) => {
+        const m = milestones[idx];
+        if (!m) return;
+        const done = activeCount >= m.target;
+        if (done) claimable += m.reward;
+        const rem = Math.max(0, m.target - activeCount);
+        const pct = Math.max(0, Math.min(100, Math.round((activeCount / m.target) * 100)));
+
+        const smallEl = row.querySelector('small');
+        if (smallEl) {
+          smallEl.innerText = done
+            ? `• ${activeCount}/${m.target} · Unlocked`
+            : `• ${activeCount}/${m.target} · ${rem} more needed`;
+        }
+
+        const barEl = row.querySelector('.milestone-bar');
+        if (barEl) {
+          barEl.innerHTML = `<div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#10b981,#059669);border-radius:999px;"></div>`;
+        }
+      });
+
+      const toClaimEl = rewardsSec.querySelector('.stats-3 .stat-tile:nth-child(2) strong');
+      if (toClaimEl) toClaimEl.innerText = `₹${claimable.toLocaleString('en-IN')}`;
+    }
+
     function renderAllUI() {
       const user = getCurrentUser(); if (!user) return;
       renderRechargeOptionsUI();
@@ -2360,7 +2416,7 @@
       if (user.bank?.account) { document.getElementById('wd-bank-title').innerText = `${user.bank.bankName} ••••${user.bank.account.slice(-4)}`; document.getElementById('wd-bank-sub').innerText = user.bank.holder; }
       renderTeamTreeUI();
       updateWithdrawSummary();
-      renderWithdrawHistory(); renderTransactionRecords(); renderOrdersList(); renderActivityList();
+      renderWithdrawHistory(); renderTransactionRecords(); renderOrdersList(); renderActivityList(); renderRewardsUI();
     }
 
     window.addEventListener('DOMContentLoaded', () => {
