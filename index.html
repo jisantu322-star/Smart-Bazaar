@@ -371,6 +371,26 @@
     .plan-title { text-align: center; font-size: 16px; font-weight: 800; color: #047857; margin-bottom: 9px; }
     .plan-banner { height: 132px; border-radius: 14px; background: linear-gradient(135deg, #064e3b, #059669); position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; color: #fff; margin-bottom: 10px; box-shadow: 0 0 20px rgba(5, 150, 105, 0.32); }
     .plan-badge { position: absolute; top: 9px; left: 9px; background: rgba(6, 40, 77, 0.82); padding: 4px 10px; border-radius: 999px; font-size: 10.5px; font-weight: 800; display: flex; align-items: center; gap: 5px; box-shadow: 0 0 12px rgba(52, 211, 153, 0.45); z-index: 2; }
+
+    .plan-timer-badge {
+      position: absolute;
+      top: 9px;
+      right: 9px;
+      background: rgba(6, 40, 77, 0.88);
+      border: 1px solid rgba(253, 224, 71, 0.65);
+      color: #fde047;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      box-shadow: 0 0 12px rgba(245, 158, 11, 0.45);
+      z-index: 2;
+      font-variant-numeric: tabular-nums;
+    }
+
     .plan-badge.vip { background: var(--gold); color: #fff; box-shadow: 0 0 14px rgba(245, 158, 11, 0.65); }
     .plan-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
     .pm-box { background: #f0fdf4; border: 1px solid var(--border); border-radius: 11px; padding: 8px 3px; text-align: center; }
@@ -774,7 +794,7 @@
         <div class="section-head"><h3>Featured Plan</h3><a onclick="showScreen('screen-products')">View all &gt;</a></div>
         <div class="card">
           <div class="plan-title">Offer Plan–Daily Withdrawal</div>
-          <div class="plan-banner"><span class="plan-badge"><i class="fa-solid fa-bolt"></i> FEATURED</span><i class="fa-solid fa-solar-panel" style="font-size:56px;opacity:0.9;"></i></div>
+          <div class="plan-banner"><span class="plan-badge"><i class="fa-solid fa-bolt"></i> FEATURED</span><span class="plan-timer-badge"><i class="fa-regular fa-clock"></i> ENDS IN <span class="plan-countdown-text">05:00:00</span></span><i class="fa-solid fa-solar-panel" style="font-size:56px;opacity:0.9;"></i></div>
           <div class="plan-metrics">
             <div class="pm-box"><strong>₹720</strong><small>PRICE</small></div>
             <div class="pm-box highlight"><strong>₹4,354</strong><small>DAILY</small></div>
@@ -863,7 +883,7 @@
       <div class="hero-bg" style="padding-bottom:26px;"><div class="top-bar" style="margin-bottom:4px;"><button type="button" class="circle-btn" onclick="showScreen('screen-home')"><i class="fa-solid fa-arrow-left"></i></button><div style="text-align:center;"><div style="font-size:17px;font-weight:800;">Smart Bazaar Investment Plans</div><div style="font-size:11px;font-weight:600;opacity:0.88;">⚡ Choose your energy plan</div></div><button type="button" class="circle-btn" onclick="showScreen('screen-orders')"><i class="fa-solid fa-clock-rotate-left"></i></button></div></div>
       <div class="sheet">
         <div class="seg-tabs"><div id="tab-normal" class="seg-tab active-teal" onclick="switchPlanTab('normal')"><i class="fa-solid fa-solar-panel"></i> Normal Plans</div><div id="tab-vip" class="seg-tab" onclick="switchPlanTab('vip')"><i class="fa-solid fa-crown" style="color:#f5b301;"></i> VIP Plans</div></div>
-        <div id="plans-normal"><div class="card"><div class="plan-title">Offer Plan–Daily Withdrawal</div><div class="plan-banner"><span class="plan-badge"><i class="fa-solid fa-bolt"></i> SOLAR</span><i class="fa-solid fa-solar-panel" style="font-size:56px;"></i></div><div class="plan-metrics"><div class="pm-box"><strong>₹720</strong><small>PRICE</small></div><div class="pm-box highlight"><strong>₹4,354</strong><small>DAILY</small></div><div class="pm-box"><strong>2</strong><small>DAYS</small></div><div class="pm-box"><strong>₹8,708</strong><small>TOTAL</small></div></div><button type="button" class="btn-primary" onclick="buyPlan('offer720')">⚡ Buy now (₹720)</button></div></div>
+        <div id="plans-normal"><div class="card"><div class="plan-title">Offer Plan–Daily Withdrawal</div><div class="plan-banner"><span class="plan-badge"><i class="fa-solid fa-bolt"></i> SOLAR</span><span class="plan-timer-badge"><i class="fa-regular fa-clock"></i> ENDS IN <span class="plan-countdown-text">05:00:00</span></span><i class="fa-solid fa-solar-panel" style="font-size:56px;"></i></div><div class="plan-metrics"><div class="pm-box"><strong>₹720</strong><small>PRICE</small></div><div class="pm-box highlight"><strong>₹4,354</strong><small>DAILY</small></div><div class="pm-box"><strong>2</strong><small>DAYS</small></div><div class="pm-box"><strong>₹8,708</strong><small>TOTAL</small></div></div><button type="button" class="btn-primary" onclick="buyPlan('offer720')">⚡ Buy now (₹720)</button></div></div>
         <div id="plans-vip" style="display:none;"><div class="card"><div class="plan-title">Vip Special – Daily Withdrawal</div><div class="plan-banner"><span class="plan-badge vip"><i class="fa-solid fa-crown"></i> VIP</span><i class="fa-solid fa-bolt" style="font-size:56px;color:#fde047;"></i></div><div class="plan-metrics"><div class="pm-box"><strong>₹600</strong><small>PRICE</small></div><div class="pm-box highlight"><strong>₹3,806</strong><small>DAILY</small></div><div class="pm-box"><strong>2</strong><small>DAYS</small></div><div class="pm-box"><strong>₹7,612</strong><small>TOTAL</small></div></div><button type="button" class="btn-primary" onclick="buyPlan('vip600')">👑 Buy now (₹600)</button></div></div>
       </div>
       <nav class="bottom-nav"><div class="nav-item" onclick="showScreen('screen-home')"><i class="fa-solid fa-house"></i>Home</div><div class="nav-item active" onclick="showScreen('screen-products')"><i class="fa-solid fa-box"></i>Products</div><div class="nav-item" onclick="showScreen('screen-scratch')"><div class="nav-center-btn"><i class="fa-solid fa-bolt"></i></div>Scratch Card</div><div class="nav-item" onclick="showScreen('screen-team')"><i class="fa-solid fa-users"></i>Team</div><div class="nav-item" onclick="showScreen('screen-account')"><i class="fa-solid fa-user"></i>My</div></nav>
@@ -1169,12 +1189,15 @@
       return String(plan?.image || plan?.imageUrl || plan?.img || plan?.photo || '').trim();
     }
 
-    function renderPlanBanner(plan, badgeHtml, fallbackIconHtml) {
+    function renderPlanBanner(plan, badgeHtml, fallbackIconHtml, includeTimer = false) {
       const imgUrl = getPlanImageUrl(plan);
+      const timerHtml = includeTimer
+        ? `<span class="plan-timer-badge"><i class="fa-regular fa-clock"></i> ENDS IN <span class="plan-countdown-text">${window.LATEST_PLAN_TIMER_TEXT || '05:00:00'}</span></span>`
+        : '';
       if (imgUrl) {
-        return `<div class="plan-banner">${badgeHtml}<img src="${imgUrl}" alt="${plan?.name || 'Plan'}" style="width:100%;height:100%;object-fit:cover;border-radius:14px;" onerror="this.style.display='none';" /></div>`;
+        return `<div class="plan-banner">${badgeHtml}${timerHtml}<img src="${imgUrl}" alt="${plan?.name || 'Plan'}" style="width:100%;height:100%;object-fit:cover;border-radius:14px;" onerror="this.style.display='none';" /></div>`;
       }
-      return `<div class="plan-banner">${badgeHtml}${fallbackIconHtml}</div>`;
+      return `<div class="plan-banner">${badgeHtml}${timerHtml}${fallbackIconHtml}</div>`;
     }
 
     function renderRechargeOptionsUI() {
@@ -1872,7 +1895,8 @@
           bannerEl.outerHTML = renderPlanBanner(
             normal,
             '<span class="plan-badge"><i class="fa-solid fa-bolt"></i> FEATURED</span>',
-            '<i class="fa-solid fa-solar-panel" style="font-size:56px;opacity:0.9;"></i>'
+            '<i class="fa-solid fa-solar-panel" style="font-size:56px;opacity:0.9;"></i>',
+            true
           );
         }
         const hVals = homeCard.querySelectorAll('.pm-box strong');
@@ -1889,12 +1913,12 @@
 
       const normalBox = document.getElementById('plans-normal');
       if (normalBox && normalItems.length) {
-        normalBox.innerHTML = normalItems.map(({ p, idx }) => {
+        normalBox.innerHTML = normalItems.map(({ p, idx }, pos) => {
           const total = Number(p.daily || 0) * Number(p.days || 1);
           return `
             <div class="card">
               <div class="plan-title">${p.name}</div>
-              ${renderPlanBanner(p, '<span class="plan-badge"><i class="fa-solid fa-bolt"></i> SOLAR</span>', '<i class="fa-solid fa-solar-panel" style="font-size:56px;"></i>')}
+              ${renderPlanBanner(p, '<span class="plan-badge"><i class="fa-solid fa-bolt"></i> SOLAR</span>', '<i class="fa-solid fa-solar-panel" style="font-size:56px;"></i>', pos === 0)}
               <div class="plan-metrics">
                 <div class="pm-box"><strong>${fmtInt(p.price)}</strong><small>PRICE</small></div>
                 <div class="pm-box highlight"><strong>${fmtInt(p.daily)}</strong><small>DAILY</small></div>
@@ -2614,6 +2638,44 @@
       renderWithdrawHistory(); renderTransactionRecords(); renderOrdersList(); renderActivityList(); renderRewardsUI(); renderScratchUI();
     }
 
+
+    const PLAN_TIMER_DURATION_MS = 5 * 60 * 60 * 1000;
+    const PLAN_TIMER_STORAGE_KEY = 'smart_bazaar_top_plan_timer_end_v1';
+    window.LATEST_PLAN_TIMER_TEXT = '05:00:00';
+
+    function formatHMS(ms) {
+      const totalSec = Math.max(0, Math.floor(ms / 1000));
+      const h = String(Math.floor(totalSec / 3600)).padStart(2, '0');
+      const m = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
+      const s = String(totalSec % 60).padStart(2, '0');
+      return `${h}:${m}:${s}`;
+    }
+
+    function getOrResetTopPlanTimerEnd() {
+      let endMs = Number(localStorage.getItem(PLAN_TIMER_STORAGE_KEY) || 0);
+      const now = Date.now();
+      if (!Number.isFinite(endMs) || endMs <= now) {
+        endMs = now + PLAN_TIMER_DURATION_MS;
+        localStorage.setItem(PLAN_TIMER_STORAGE_KEY, String(endMs));
+      }
+      return endMs;
+    }
+
+    function tickTopPlanTimer() {
+      let endMs = getOrResetTopPlanTimerEnd();
+      let rem = endMs - Date.now();
+      if (rem <= 0) {
+        endMs = Date.now() + PLAN_TIMER_DURATION_MS;
+        localStorage.setItem(PLAN_TIMER_STORAGE_KEY, String(endMs));
+        rem = PLAN_TIMER_DURATION_MS;
+      }
+      const formatted = formatHMS(rem);
+      window.LATEST_PLAN_TIMER_TEXT = formatted;
+      document.querySelectorAll('.plan-countdown-text').forEach(el => {
+        el.textContent = formatted;
+      });
+    }
+
     window.addEventListener('DOMContentLoaded', () => {
       refreshCaptcha();
       const params = new URLSearchParams(window.location.search);
@@ -2649,6 +2711,8 @@
         updateWithdrawSummary();
       }
       applySocialLinksUI();
+      tickTopPlanTimer();
+      setInterval(tickTopPlanTimer, 1000);
     });
   </script>
 </body>
