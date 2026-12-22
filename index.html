@@ -609,6 +609,63 @@
     .empty-state { text-align: center; padding: 34px 16px; }
     .empty-icon { width: 64px; height: 64px; border-radius: 18px; background: #eef6fc; color: var(--teal); display: flex; align-items: center; justify-content: center; font-size: 26px; margin: 0 auto 10px; box-shadow: 0 0 18px rgba(52, 211, 153, 0.25); }
 
+
+    .explore-banner-card {
+      background: radial-gradient(circle at 82% 28%, rgba(52, 211, 153, 0.34), transparent 52%),
+                  linear-gradient(135deg, #022c22 0%, #064e3b 58%, #047857 100%);
+      border: 1px solid rgba(110, 231, 183, 0.45);
+      border-radius: 20px;
+      padding: 18px 16px;
+      margin: 12px 0 14px;
+      color: #fff;
+      box-shadow: 0 10px 26px rgba(2, 44, 34, 0.28);
+      position: relative;
+      overflow: hidden;
+    }
+    .explore-banner-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #d1fae5;
+      margin-bottom: 10px;
+    }
+    .explore-banner-title {
+      font-size: 20px;
+      font-weight: 900;
+      line-height: 1.2;
+      margin-bottom: 6px;
+      letter-spacing: -0.2px;
+    }
+    .explore-banner-sub {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #d1fae5;
+      line-height: 1.45;
+      margin-bottom: 14px;
+      max-width: 92%;
+    }
+    .explore-banner-btn {
+      background: #ffffff;
+      color: #064e3b;
+      border: none;
+      border-radius: 12px;
+      padding: 11px 16px;
+      font-size: 12.5px;
+      font-weight: 900;
+      letter-spacing: 0.4px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+    }
+
     .floating-support { position: fixed; right: 18px; bottom: 80px; width: 46px; height: 46px; border-radius: 50%; background: linear-gradient(135deg, #10b981, #059669); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 19px; z-index: 60; cursor: pointer; animation: pulseGreenRing 2s infinite; }
 
     @keyframes floatBokeh { 0%, 100% { transform: translateY(0px) scale(1); opacity: 0.78; } 50% { transform: translateY(-10px) scale(1.18); opacity: 1; } }
@@ -733,6 +790,15 @@
           <div class="qa-card" onclick="showScreen('screen-rewards')"><div class="input-icon"><i class="fa-solid fa-list-check"></i></div><div><strong>Tasks</strong><small>Complete &amp; earn</small></div></div>
           <div class="qa-card" onclick="showScreen('screen-team')"><div class="input-icon"><i class="fa-solid fa-user-plus"></i></div><div><strong>Refer</strong><small>Invite friends</small></div></div>
           <div class="qa-card" onclick="showScreen('screen-activity')"><div class="input-icon"><i class="fa-solid fa-receipt"></i></div><div><strong>Records</strong><small>History</small></div></div>
+        </div>
+
+        <div class="explore-banner-card">
+          <div class="explore-banner-pill"><i class="fa-solid fa-bolt" style="color:#34d399;"></i> Clean Energy</div>
+          <div class="explore-banner-title">Earn with Smart Bazaar</div>
+          <div class="explore-banner-sub">Invest in Smart Bazaar plans and get daily returns directly to your wallet.</div>
+          <button type="button" class="explore-banner-btn" onclick="showScreen('screen-products')">
+            <i class="fa-solid fa-solar-panel"></i> EXPLORE PLANS
+          </button>
         </div>
       </div>
 
