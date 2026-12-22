@@ -2109,10 +2109,21 @@
         return Number.isFinite(parsed) ? parsed : 0;
       };
 
+      const comms = (user?.activities || [])
+        .filter(a => a && (a.type === 'team' || /commission/i.test(String(a.title || ''))))
+        .map((a, idx) => ({
+          kind: 'commission',
+          id: a.id || `COMM_${idx}_${String(a.date || '').replace(/\D/g, '')}`,
+          amount: Number(a.amount || 0),
+          status: 'SUCCESS',
+          date: a.date || '-',
+          meta: a.title || 'Referral Commission'
+        }));
+
       let list = [];
       if (window.CURRENT_TXN_TAB === 'recharge') list = [...recs];
       else if (window.CURRENT_TXN_TAB === 'withdraw') list = [...wds];
-      else list = [...recs, ...wds];
+      else list = [...recs, ...wds, ...comms];
 
       list.sort((a, b) => getTxnTimestamp(b) - getTxnTimestamp(a));
 
@@ -2124,25 +2135,34 @@
 
       box.innerHTML = list.map(item => {
         const isRec = item.kind === 'recharge';
+        const isComm = item.kind === 'commission';
         const stLower = item.status.toLowerCase();
         const badgeClass = stLower.includes('pend') ? 'pending' : (stLower.includes('proc') ? 'processing' : (stLower.includes('rej') || stLower.includes('fail') ? 'rejected' : ''));
         const statusLabel = (stLower === 'approved' || stLower === 'done' || stLower === 'paid' || stLower === 'success') ? 'SUCCESS' : item.status.toUpperCase();
         const rawId = String(item.id || '').replace(/\D/g, '');
         const shortId = rawId ? `#${rawId.slice(-7)}` : `#${String(item.id || '0').slice(-7)}`;
         const amtStr = item.amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const dotColor = isComm ? '#f5b301' : (isRec ? '#34d399' : '#fbbf24');
+        const typeLabel = isComm ? 'COMMISSION' : (isRec ? 'RECHARGE' : 'WITHDRAW');
+        const sign = (isRec || isComm) ? '+₹' : '-₹';
+        const footHtml = isComm
+          ? `<span><i class="fa-solid fa-users"></i> <strong>${item.meta}</strong></span>`
+          : (isRec
+            ? `<span><i class="fa-solid fa-bolt"></i> Gateway <strong>${item.meta}</strong></span>`
+            : `<span>% Fee <strong>₹${item.fee.toFixed(2)}</strong></span><span><i class="fa-solid fa-building-columns"></i> Net <strong>₹${item.netAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>`);
         return `
           <div class="wd-dark-card">
             <div class="wd-dark-top">
-              <div class="wd-dark-type"><span class="wd-dark-dot" style="background:${isRec ? '#34d399' : '#fbbf24'};box-shadow:0 0 10px ${isRec ? '#34d399' : '#fbbf24'};"></span>${isRec ? 'RECHARGE' : 'WITHDRAW'}</div>
+              <div class="wd-dark-type"><span class="wd-dark-dot" style="background:${dotColor};box-shadow:0 0 10px ${dotColor};"></span>${typeLabel}</div>
               <span class="wd-dark-status ${badgeClass}">${statusLabel}</span>
             </div>
-            <div class="wd-dark-amt"><span class="rupee">${isRec ? '+₹' : '-₹'}</span>${amtStr}</div>
+            <div class="wd-dark-amt"><span class="rupee">${sign}</span>${amtStr}</div>
             <div class="wd-dark-mid">
               <span><i class="fa-regular fa-clock"></i> ${item.date}</span>
-              <span class="wd-dark-bank-pill">${item.meta}</span>
+              <span class="wd-dark-bank-pill">${isComm ? 'Team Bonus' : item.meta}</span>
             </div>
             <div class="wd-dark-foot">
-              ${isRec ? `<span><i class="fa-solid fa-bolt"></i> Gateway <strong>${item.meta}</strong></span>` : `<span>% Fee <strong>₹${item.fee.toFixed(2)}</strong></span><span><i class="fa-solid fa-building-columns"></i> Net <strong>₹${item.netAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>`}
+              ${footHtml}
               <span># ${shortId}</span>
             </div>
           </div>
