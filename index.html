@@ -888,8 +888,8 @@
         <div class="qa-grid">
           <div class="qa-card" onclick="openBankModal()"><div class="input-icon"><i class="fa-solid fa-building-columns"></i></div><div><strong>Bank details</strong><small>Add or update</small></div></div>
           <div class="qa-card" onclick="showScreen('screen-orders')"><div class="input-icon gold"><i class="fa-solid fa-solar-panel"></i></div><div><strong>My orders</strong><small>Active plans</small></div></div>
-          <div class="qa-card" onclick="showScreen('screen-recharge')"><div class="input-icon cyan"><i class="fa-solid fa-bolt"></i></div><div><strong>Recharge</strong><small>All records</small></div></div>
-          <div class="qa-card" onclick="showScreen('screen-withdraw')"><div class="input-icon gold"><i class="fa-solid fa-arrow-up-from-bracket"></i></div><div><strong>Cash out</strong><small>All records</small></div></div>
+          <div class="qa-card" onclick="openTransactionRecords('recharge')"><div class="input-icon cyan"><i class="fa-solid fa-bolt"></i></div><div><strong>Recharge</strong><small>All records</small></div></div>
+          <div class="qa-card" onclick="openTransactionRecords('withdraw')"><div class="input-icon gold"><i class="fa-solid fa-arrow-up-from-bracket"></i></div><div><strong>Cash out</strong><small>All records</small></div></div>
         </div>
         <div class="section-head"><h3>Help &amp; more</h3></div>
         <div class="card" style="padding:4px 8px;">
@@ -963,6 +963,25 @@
       </div>
     </section>
 
+    <!-- 14. TRANSACTION RECORDS (ALL / RECHARGE / WITHDRAW) -->
+    <section id="screen-transactions" class="screen">
+      <div class="hero-bg" style="padding-bottom:26px;">
+        <div class="top-bar" style="margin-bottom:4px;">
+          <button type="button" class="circle-btn" onclick="showScreen('screen-account')"><i class="fa-solid fa-chevron-left"></i></button>
+          <div style="font-size:17px;font-weight:800;"><i class="fa-solid fa-bolt" style="color:#f5b301;"></i> Transaction Records</div>
+          <div class="pill-badge" id="txn-count-badge">0</div>
+        </div>
+      </div>
+      <div class="sheet">
+        <div class="seg-tabs">
+          <div id="tab-txn-all" class="seg-tab active" onclick="switchTxnTab('all')">All</div>
+          <div id="tab-txn-recharge" class="seg-tab" onclick="switchTxnTab('recharge')">Recharge</div>
+          <div id="tab-txn-withdraw" class="seg-tab" onclick="switchTxnTab('withdraw')">Withdraw</div>
+        </div>
+        <div id="txn-records-list"></div>
+      </div>
+    </section>
+
     <!-- WELCOME POPUP MODAL -->
     <div id="modal-welcome" class="modal-overlay center-modal" onclick="if(event.target===this) closeModal('modal-welcome')">
       <div class="welcome-card">
@@ -1002,6 +1021,8 @@
     window.REMOTE_PLANS = [];
     window.REMOTE_USERS_MAP = {};
     window.CURRENT_TEAM_LEVEL = 1;
+    window.CURRENT_TXN_TAB = 'all';
+    window.REMOTE_USER_RECHARGES = [];
     window.REMOTE_WITHDRAW_FEE_PCT = 0;
     window.REMOTE_SOCIAL_SETTINGS = {
       telegramSupport: '',
@@ -1172,7 +1193,7 @@
       const phone = getSessionPhone();
 
       try {
-        const [allUsersRes, plansRes, brandRes, popRes, wdRes, recCfgRes, socialRes, allWdRes] = await Promise.all([
+        const [allUsersRes, plansRes, brandRes, popRes, wdRes, recCfgRes, socialRes, allWdRes, allRecRes] = await Promise.all([
           fetch(`${base}/users.json`),
           fetch(`${base}/plans.json`),
           fetch(`${base}/settings/branding.json`),
@@ -1180,7 +1201,8 @@
           fetch(`${base}/settings/withdrawal.json`),
           fetch(`${base}/settings/recharge.json`),
           fetch(`${base}/settings/social.json`),
-          fetch(`${base}/withdrawals.json`)
+          fetch(`${base}/withdrawals.json`),
+          fetch(`${base}/recharges.json`)
         ]);
 
         const allUsersRaw = await allUsersRes.json();
@@ -1346,6 +1368,32 @@
           };
         }
         applySocialLinksUI();
+
+        try {
+          const allRecRaw = await allRecRes.json();
+          const userRecs = [];
+          const cleanMyPhone = String(phone || '').replace(/\D/g, '');
+          if (allRecRaw && typeof allRecRaw === 'object' && cleanMyPhone) {
+            const entries = Array.isArray(allRecRaw)
+              ? allRecRaw.map((v, i) => [String(i), v]).filter(([, v]) => v && typeof v === 'object')
+              : Object.entries(allRecRaw).filter(([, v]) => v && typeof v === 'object');
+            entries.forEach(([k, v]) => {
+              const rp = String(v.phone || v.user || '').replace(/\D/g, '');
+              if (rp === cleanMyPhone) {
+                userRecs.push({
+                  id: v.orderId || v.id || k,
+                  orderId: v.orderId || v.id || k,
+                  amount: Number(v.amount || 0),
+                  utr: v.utr || 'WatchPay',
+                  status: v.status || 'Pending',
+                  date: v.date || '-'
+                });
+              }
+            });
+            userRecs.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+          }
+          window.REMOTE_USER_RECHARGES = userRecs;
+        } catch (_) {}
 
         renderPlansUI();
         if (getCurrentUser()) {
@@ -1814,6 +1862,84 @@
       saveUser(user); renderAllUI(); showToast(`Withdrawal ₹${amt} submitted!`); switchWithdrawTab('history');
     }
 
+    function openTransactionRecords(tab = 'all') {
+      window.CURRENT_TXN_TAB = tab || 'all';
+      showScreen('screen-transactions');
+      switchTxnTab(window.CURRENT_TXN_TAB);
+    }
+
+    function switchTxnTab(tab) {
+      window.CURRENT_TXN_TAB = tab || 'all';
+      ['all', 'recharge', 'withdraw'].forEach(t => {
+        document.getElementById(`tab-txn-${t}`)?.classList.toggle('active', t === window.CURRENT_TXN_TAB);
+      });
+      renderTransactionRecords();
+    }
+
+    function renderTransactionRecords() {
+      const box = document.getElementById('txn-records-list');
+      const badge = document.getElementById('txn-count-badge');
+      if (!box) return;
+      const user = getCurrentUser();
+      const recs = (window.REMOTE_USER_RECHARGES || []).map(r => ({
+        kind: 'recharge',
+        id: r.orderId || r.id || '-',
+        amount: Number(r.amount || 0),
+        status: String(r.status || 'Pending'),
+        date: r.date || '-',
+        meta: r.utr || 'WatchPay'
+      }));
+      const wds = (user?.withdrawals || []).map(w => ({
+        kind: 'withdraw',
+        id: w.withdrawId || w.id || '-',
+        amount: Number(w.amount || 0),
+        feePct: Number(w.feePct ?? window.REMOTE_WITHDRAW_FEE_PCT ?? 0),
+        fee: Number(w.fee ?? ((Number(w.amount || 0) * Number(w.feePct ?? window.REMOTE_WITHDRAW_FEE_PCT ?? 0)) / 100)),
+        netAmount: Number(w.netAmount ?? Math.max(0, Number(w.amount || 0) - Number(w.fee ?? 0))),
+        status: String(w.status || 'Pending'),
+        date: w.date || '-',
+        meta: w.bank || w.bankName || '-'
+      }));
+
+      let list = [];
+      if (window.CURRENT_TXN_TAB === 'recharge') list = recs;
+      else if (window.CURRENT_TXN_TAB === 'withdraw') list = wds;
+      else list = [...recs, ...wds];
+
+      if (badge) badge.innerText = String(list.length);
+      if (!list.length) {
+        box.innerHTML = `<div class="empty-state"><div class="empty-icon"><i class="fa-solid fa-clock-rotate-left"></i></div><h3>No Records Yet</h3><p style="font-size:12px;color:var(--text-muted);">Your transaction records will appear here.</p></div>`;
+        return;
+      }
+
+      box.innerHTML = list.map(item => {
+        const isRec = item.kind === 'recharge';
+        const stLower = item.status.toLowerCase();
+        const badgeClass = stLower.includes('pend') ? 'pending' : (stLower.includes('proc') ? 'processing' : (stLower.includes('rej') || stLower.includes('fail') ? 'rejected' : ''));
+        const statusLabel = (stLower === 'approved' || stLower === 'done' || stLower === 'paid' || stLower === 'success') ? 'SUCCESS' : item.status.toUpperCase();
+        const rawId = String(item.id || '').replace(/\D/g, '');
+        const shortId = rawId ? `#${rawId.slice(-7)}` : `#${String(item.id || '0').slice(-7)}`;
+        const amtStr = item.amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        return `
+          <div class="wd-dark-card">
+            <div class="wd-dark-top">
+              <div class="wd-dark-type"><span class="wd-dark-dot" style="background:${isRec ? '#34d399' : '#fbbf24'};box-shadow:0 0 10px ${isRec ? '#34d399' : '#fbbf24'};"></span>${isRec ? 'RECHARGE' : 'WITHDRAW'}</div>
+              <span class="wd-dark-status ${badgeClass}">${statusLabel}</span>
+            </div>
+            <div class="wd-dark-amt"><span class="rupee">${isRec ? '+₹' : '-₹'}</span>${amtStr}</div>
+            <div class="wd-dark-mid">
+              <span><i class="fa-regular fa-clock"></i> ${item.date}</span>
+              <span class="wd-dark-bank-pill">${item.meta}</span>
+            </div>
+            <div class="wd-dark-foot">
+              ${isRec ? `<span><i class="fa-solid fa-bolt"></i> Gateway <strong>${item.meta}</strong></span>` : `<span>% Fee <strong>₹${item.fee.toFixed(2)}</strong></span><span><i class="fa-solid fa-building-columns"></i> Net <strong>₹${item.netAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>`}
+              <span># ${shortId}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
     function renderWithdrawHistory() {
       const list = getCurrentUser()?.withdrawals || [];
       const box = document.getElementById('wd-history-view');
@@ -1893,7 +2019,7 @@
       if (user.bank?.account) { document.getElementById('wd-bank-title').innerText = `${user.bank.bankName} ••••${user.bank.account.slice(-4)}`; document.getElementById('wd-bank-sub').innerText = user.bank.holder; }
       renderTeamTreeUI();
       updateWithdrawSummary();
-      renderWithdrawHistory(); renderOrdersList(); renderActivityList();
+      renderWithdrawHistory(); renderTransactionRecords(); renderOrdersList(); renderActivityList();
     }
 
     window.addEventListener('DOMContentLoaded', () => {
