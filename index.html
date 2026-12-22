@@ -1541,14 +1541,10 @@
         if (commAmt > 0) {
           const latestUsers = getUsers();
           const baseUpline = latestUsers[upline.phone] || upline;
-          const nextBal = Number((Number(baseUpline.balance || 0) + commAmt).toFixed(2));
-          const nextInc = Number((Number(baseUpline.totalIncome || 0) + commAmt).toFixed(2));
-          const nextComm = Number((Number(baseUpline.referralCommissionEarned || 0) + commAmt).toFixed(2));
           const commId = dedupKey ? `${dedupKey}_L${lvl}_${upline.phone}` : '';
           const nextActs = Array.isArray(baseUpline.activities) ? [...baseUpline.activities] : [];
           const actTitle = `Level ${lvl} Plan Commission (${maskPhone3And3(freshBuyer.phone)})`;
           const actDate = getNowISTString();
-          const nowSec = Math.floor(Date.now() / 1000);
           const alreadyHasAct = nextActs.some(a => {
             if (!a) return false;
             if (commId && String(a.id || '') === commId) return true;
@@ -1564,15 +1560,18 @@
             }
             return false;
           });
-          if (!alreadyHasAct) {
-            nextActs.unshift({
-              id: commId,
-              title: actTitle,
-              amount: commAmt,
-              type: 'team',
-              date: actDate
-            });
-          }
+          if (alreadyHasAct) return;
+
+          const nextBal = Number((Number(baseUpline.balance || 0) + commAmt).toFixed(2));
+          const nextInc = Number((Number(baseUpline.totalIncome || 0) + commAmt).toFixed(2));
+          const nextComm = Number((Number(baseUpline.referralCommissionEarned || 0) + commAmt).toFixed(2));
+          nextActs.unshift({
+            id: commId,
+            title: actTitle,
+            amount: commAmt,
+            type: 'team',
+            date: actDate
+          });
           const updatedUpline = {
             ...baseUpline,
             balance: nextBal,
@@ -1675,7 +1674,22 @@
 
       document.getElementById('team-total-partners').innerText = String(totalPartners);
       document.getElementById('team-total-volume').innerText = '₹' + Math.round(totalVol).toLocaleString('en-IN');
-      const creditedComm = Number(user.referralCommissionEarned || 0);
+      const rawActs = Array.isArray(user.activities) ? user.activities : [];
+      const seenCommKeys = new Set();
+      let actsCommSum = 0;
+      rawActs.forEach(a => {
+        if (!a) return;
+        const t = String(a.type || '').toLowerCase();
+        const title = String(a.title || '').toLowerCase();
+        if (t === 'commission' || t === 'team' || title.includes('commission')) {
+          const k = a.id ? String(a.id) : `${title}|${Number(a.amount || 0)}|${String(a.date || '')}`;
+          if (seenCommKeys.has(k)) return;
+          seenCommKeys.add(k);
+          actsCommSum = Number((actsCommSum + Number(a.amount || 0)).toFixed(2));
+        }
+      });
+      const storedComm = Number(user.referralCommissionEarned || 0);
+      const creditedComm = actsCommSum > 0 ? actsCommSum : storedComm;
       const displayEarned = creditedComm > 0 ? creditedComm : planCommCalc;
       const fmtEarned = Number.isInteger(displayEarned)
         ? '₹' + displayEarned.toLocaleString('en-IN')
