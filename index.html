@@ -1393,7 +1393,20 @@
                 });
               }
             });
-            userRecs.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+            const parseRecTs = (d) => {
+              const s = String(d || '').trim();
+              const m = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4}),?\s*(\d{1,2}):(\d{2}):(\d{2})\s*(am|pm)?/i);
+              if (!m) return 0;
+              let [, dd, mm, yyyy, hh, min, sec, ap] = m;
+              let h = Number(hh);
+              if (ap) {
+                const isPM = ap.toLowerCase() === 'pm';
+                if (isPM && h < 12) h += 12;
+                if (!isPM && h === 12) h = 0;
+              }
+              return new Date(Number(yyyy), Number(mm) - 1, Number(dd), h, Number(min), Number(sec)).getTime();
+            };
+            userRecs.sort((a, b) => parseRecTs(b.date) - parseRecTs(a.date));
           }
           window.REMOTE_USER_RECHARGES = userRecs;
         } catch (_) {}
@@ -2149,13 +2162,10 @@
       }));
 
       const getTxnTimestamp = (item) => {
-        const idStr = String(item?.id || '');
-        const idMatch = idStr.match(/(\d{12,13})/);
-        if (idMatch) return Number(idMatch[1]);
         const dateStr = String(item?.date || '').trim();
         const m = dateStr.match(/(\d{1,2})\/(\d{1,2})\/(\d{4}),?\s*(\d{1,2}):(\d{2}):(\d{2})\s*(am|pm)?/i);
         if (m) {
-          let [, dd, mm, yyyy, hh, min, sec, ap] = m;
+          const [, dd, mm, yyyy, hh, min, sec, ap] = m;
           let h = Number(hh);
           if (ap) {
             const isPM = ap.toLowerCase() === 'pm';
@@ -2164,12 +2174,24 @@
           }
           return new Date(Number(yyyy), Number(mm) - 1, Number(dd), h, Number(min), Number(sec)).getTime();
         }
+        const idStr = String(item?.id || '');
+        const idMatch = idStr.match(/(?:ORD-|SP_\d+_|WD_\d+_)(\d{12,13})/);
+        if (idMatch) return Number(idMatch[1]);
         const parsed = Date.parse(dateStr);
         return Number.isFinite(parsed) ? parsed : 0;
       };
 
+      const seenComms = new Set();
       const comms = (user?.activities || [])
         .filter(a => a && (a.type === 'team' || /commission/i.test(String(a.title || ''))))
+        .filter(a => {
+          const key = a.id
+            ? String(a.id)
+            : `${String(a.title || '')}|${Number(a.amount || 0)}|${String(a.date || '')}`;
+          if (seenComms.has(key)) return false;
+          seenComms.add(key);
+          return true;
+        })
         .map((a, idx) => ({
           kind: 'commission',
           id: a.id || `COMM_${idx}_${String(a.date || '').replace(/\D/g, '')}`,
