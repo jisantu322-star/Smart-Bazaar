@@ -784,8 +784,8 @@
           </div>
           <div class="feature-card" style="justify-content:space-between;cursor:pointer;" onclick="openBankModal()"><div style="display:flex;align-items:center;gap:11px;"><div class="input-icon gold"><i class="fa-solid fa-plus"></i></div><div><small id="wd-bank-sub" style="font-size:10.5px;font-weight:600;color:var(--text-muted);">Required before withdrawal</small><h4 id="wd-bank-title">Add bank account</h4></div></div><strong style="color:var(--teal);font-size:12.5px;font-weight:800;">Add &gt;</strong></div>
           <div class="section-head"><h3>Payout summary</h3><a>• LIVE</a></div>
-          <div class="stats-3"><div class="stat-tile"><small>Requested</small><strong id="wd-sum-req">₹0.00</strong></div><div class="stat-tile"><small>Fee 0%</small><strong style="color:var(--gold);">-₹0.00</strong></div><div class="stat-tile" style="background:#ecfdf5;border-color:#6ee7b7;"><small>You get</small><strong id="wd-sum-get" style="color:var(--teal);">₹0.00</strong></div></div>
-          <div class="card"><h4 style="font-size:13.5px;font-weight:800;margin-bottom:8px;color:var(--text-dark);">Withdrawal Rules</h4><p style="font-size:12px;font-weight:600;color:var(--text-muted);line-height:1.85;">• Daily window: <strong style="color:var(--text-dark);">00:00 – 23:59</strong><br />• Minimum: <strong style="color:var(--text-dark);">₹120</strong><br />• Fee: <strong style="color:var(--text-dark);">0%</strong><br />• 1 withdrawal per 24 hours<br />• Processed in <strong style="color:var(--text-dark);">12–24 hours</strong></p></div>
+          <div class="stats-3"><div class="stat-tile"><small>Requested</small><strong id="wd-sum-req">₹0.00</strong></div><div class="stat-tile"><small id="wd-fee-label">Fee 0%</small><strong id="wd-sum-fee" style="color:var(--gold);">-₹0.00</strong></div><div class="stat-tile" style="background:#ecfdf5;border-color:#6ee7b7;"><small>You get</small><strong id="wd-sum-get" style="color:var(--teal);">₹0.00</strong></div></div>
+          <div class="card"><h4 style="font-size:13.5px;font-weight:800;margin-bottom:8px;color:var(--text-dark);">Withdrawal Rules</h4><p style="font-size:12px;font-weight:600;color:var(--text-muted);line-height:1.85;">• Daily window: <strong style="color:var(--text-dark);">00:00 – 23:59</strong><br />• Minimum: <strong style="color:var(--text-dark);">₹120</strong><br />• Fee: <strong id="wd-rule-fee" style="color:var(--text-dark);">0%</strong><br />• 1 withdrawal per 24 hours<br />• Processed in <strong style="color:var(--text-dark);">12–24 hours</strong></p></div>
           <button type="button" class="sticky-pay-bar" onclick="handleWithdrawSubmit()"><span>Cash out</span><span style="background:rgba(255,255,255,0.16);padding:5px 12px;border-radius:9px;">Submit &gt;</span></button>
         </div>
         <div id="wd-history-view" style="display:none;"></div>
@@ -1002,6 +1002,7 @@
     window.REMOTE_PLANS = [];
     window.REMOTE_USERS_MAP = {};
     window.CURRENT_TEAM_LEVEL = 1;
+    window.REMOTE_WITHDRAW_FEE_PCT = 0;
     window.REMOTE_RECHARGE_SETTINGS = {
       minRecharge: 250,
       hotAmount: 520,
@@ -1280,9 +1281,11 @@
 
         const wd = await wdRes.json();
         if (wd && typeof wd.feePercent !== 'undefined') {
-          VIP_WITHDRAW_RULES.VIP0.feePct = Number(wd.feePercent || 0);
-          VIP_WITHDRAW_RULES.VIP1.feePct = Number(wd.feePercent || 0);
-          VIP_WITHDRAW_RULES.VIP2.feePct = Number(wd.feePercent || 0);
+          const feePct = Math.max(0, Number(wd.feePercent || 0));
+          window.REMOTE_WITHDRAW_FEE_PCT = feePct;
+          VIP_WITHDRAW_RULES.VIP0.feePct = feePct;
+          VIP_WITHDRAW_RULES.VIP1.feePct = feePct;
+          VIP_WITHDRAW_RULES.VIP2.feePct = feePct;
         }
 
         const recCfg = await recCfgRes.json();
@@ -1550,11 +1553,32 @@
     function refreshCaptcha() { document.getElementById('captcha-code').innerText = String(Math.floor(1000 + Math.random() * 9000)); }
     function setRecharge(v) { document.getElementById('recharge-input').value = v; updateRechargeDisplay(v); }
     function updateRechargeDisplay(v) { document.getElementById('pay-btn-amt').innerText = '₹' + (Number(v) || 0).toLocaleString('en-IN') + ' >'; }
+    function getCurrentWithdrawFeePct() {
+      const user = getCurrentUser();
+      const rule = VIP_WITHDRAW_RULES[user?.vipTier || 'VIP0'] || VIP_WITHDRAW_RULES.VIP0;
+      return Math.max(0, Number(window.REMOTE_WITHDRAW_FEE_PCT ?? rule.feePct ?? 0));
+    }
+    function updateWithdrawSummary() {
+      const wdInp = document.getElementById('withdraw-input');
+      const val = Math.max(0, Number(wdInp?.value || 0));
+      const feePct = getCurrentWithdrawFeePct();
+      const feeAmt = Number(((val * feePct) / 100).toFixed(2));
+      const netAmt = Math.max(0, Number((val - feeAmt).toFixed(2)));
+      const reqEl = document.getElementById('wd-sum-req');
+      const feeLabelEl = document.getElementById('wd-fee-label');
+      const feeEl = document.getElementById('wd-sum-fee');
+      const getEl = document.getElementById('wd-sum-get');
+      const ruleFeeEl = document.getElementById('wd-rule-fee');
+      if (reqEl) reqEl.innerText = `₹${val.toFixed(2)}`;
+      if (feeLabelEl) feeLabelEl.innerText = `Fee ${feePct}%`;
+      if (feeEl) feeEl.innerText = `-₹${feeAmt.toFixed(2)}`;
+      if (getEl) getEl.innerText = `₹${netAmt.toFixed(2)}`;
+      if (ruleFeeEl) ruleFeeEl.innerText = `${feePct}%`;
+    }
     function setMaxWithdraw() {
       const bal = Number(getCurrentUser()?.balance || 0);
       document.getElementById('withdraw-input').value = bal;
-      document.getElementById('wd-sum-req').innerText = `₹${bal.toFixed(2)}`;
-      document.getElementById('wd-sum-get').innerText = `₹${bal.toFixed(2)}`;
+      updateWithdrawSummary();
     }
     function setFilter(el) { el.parentElement.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active')); el.classList.add('active'); }
     function copyText(txt) { navigator.clipboard?.writeText(txt); showToast('Copied: ' + txt); }
@@ -1696,7 +1720,10 @@
       user.balance -= amt; user.totalWithdrawn = Number(user.totalWithdrawn || 0) + amt;
       user.withdrawals = user.withdrawals || [];
       const withdrawId = `WD_${user.phone}_${Date.now()}`;
-      user.withdrawals.unshift({ id: withdrawId, withdrawId, amount: amt, vip: rule.label, bank: `${user.bank.bankName} ••••${user.bank.account.slice(-4)}`, status: 'Pending', date: getNowISTString() });
+      const feePct = getCurrentWithdrawFeePct();
+      const feeAmt = Number(((amt * feePct) / 100).toFixed(2));
+      const netAmt = Math.max(0, Number((amt - feeAmt).toFixed(2)));
+      user.withdrawals.unshift({ id: withdrawId, withdrawId, amount: amt, feePct, fee: feeAmt, netAmount: netAmt, vip: rule.label, bank: `${user.bank.bankName} ••••${user.bank.account.slice(-4)}`, status: 'Pending', date: getNowISTString() });
       user.activities = user.activities || [];
       user.activities.unshift({ title: `Withdraw Request (${rule.label})`, amount: -amt, type: 'withdraw', date: getNowISTString() });
       document.getElementById('withdraw-input').value = 0;
@@ -1707,6 +1734,9 @@
         phone: user.phone,
         user: user.phone,
         amount: amt,
+        feePct,
+        fee: feeAmt,
+        netAmount: netAmt,
         vip: rule.label,
         method: bankSummary,
         payoutMethod: bankSummary,
@@ -1743,9 +1773,9 @@
       const box = document.getElementById('wd-history-view');
       box.innerHTML = list.length ? list.map(w => {
         const amt = Number(w.amount || 0);
-        const feePct = Number(w.feePct ?? 0);
-        const feeAmt = Number(w.fee ?? (amt * feePct / 100));
-        const netAmt = Math.max(0, amt - feeAmt);
+        const feePct = Number(w.feePct ?? window.REMOTE_WITHDRAW_FEE_PCT ?? 0);
+        const feeAmt = Number(w.fee ?? ((amt * feePct) / 100));
+        const netAmt = Number(w.netAmount ?? Math.max(0, amt - feeAmt));
         const rawStatus = String(w.status || 'Pending').trim();
         const stLower = rawStatus.toLowerCase();
         const badgeClass = stLower.includes('pend') ? 'pending' : (stLower.includes('proc') ? 'processing' : (stLower.includes('rej') ? 'rejected' : ''));
@@ -1816,6 +1846,7 @@
       document.getElementById('team-ref-link').innerText = getReferralLink(code);
       if (user.bank?.account) { document.getElementById('wd-bank-title').innerText = `${user.bank.bankName} ••••${user.bank.account.slice(-4)}`; document.getElementById('wd-bank-sub').innerText = user.bank.holder; }
       renderTeamTreeUI();
+      updateWithdrawSummary();
       renderWithdrawHistory(); renderOrdersList(); renderActivityList();
     }
 
@@ -1850,15 +1881,8 @@
       }
       const wdInp = document.getElementById('withdraw-input');
       if (wdInp) {
-        const updateWdSummary = () => {
-          const val = Math.max(0, Number(wdInp.value || 0));
-          const reqEl = document.getElementById('wd-sum-req');
-          const getEl = document.getElementById('wd-sum-get');
-          if (reqEl) reqEl.innerText = `₹${val.toFixed(2)}`;
-          if (getEl) getEl.innerText = `₹${val.toFixed(2)}`;
-        };
-        wdInp.addEventListener('input', updateWdSummary);
-        updateWdSummary();
+        wdInp.addEventListener('input', updateWithdrawSummary);
+        updateWithdrawSummary();
       }
     });
   </script>
