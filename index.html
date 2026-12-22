@@ -1396,6 +1396,67 @@
           window.REMOTE_USER_RECHARGES = userRecs;
         } catch (_) {}
 
+        if (phone && FIREBASE_DB_URL) {
+          try {
+            const commRes = await fetch(`${base}/referralCommissions.json`);
+            const commRaw = await commRes.json();
+            if (commRaw && typeof commRaw === 'object') {
+              const localUsers = getUsers();
+              const cur = localUsers[phone] || (window.REMOTE_USERS_MAP && window.REMOTE_USERS_MAP[phone]);
+              if (cur) {
+                const claimed = Array.isArray(cur.claimedCommissionIds) ? [...cur.claimedCommissionIds] : [];
+                let bal = Number(cur.balance || 0);
+                let inc = Number(cur.totalIncome || 0);
+                let commTotal = Number(cur.referralCommissionEarned || 0);
+                const acts = Array.isArray(cur.activities) ? [...cur.activities] : [];
+                let changed = false;
+
+                Object.entries(commRaw).forEach(([k, entry]) => {
+                  if (!entry || typeof entry !== 'object') return;
+                  const targetPhone = String(entry.uplinePhone || '').replace(/\D/g, '');
+                  const cid = String(entry.id || k || '').trim();
+                  if (targetPhone !== String(phone).replace(/\D/g, '') || !cid) return;
+                  if (claimed.includes(cid) || entry.applied === true) return;
+
+                  const amt = Number(entry.amount || 0);
+                  if (amt > 0) {
+                    bal = Number((bal + amt).toFixed(2));
+                    inc = Number((inc + amt).toFixed(2));
+                    commTotal = Number((commTotal + amt).toFixed(2));
+                    acts.unshift({
+                      title: `Level ${entry.level || 1} Plan Commission (${maskPhone3And3(entry.buyerPhone || '')})`,
+                      amount: amt,
+                      type: 'team',
+                      date: entry.date || getNowISTString()
+                    });
+                    claimed.push(cid);
+                    changed = true;
+                    fetch(`${base}/referralCommissions/${encodeURIComponent(k)}.json`, {
+                      method: 'PATCH',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ applied: true })
+                    }).catch(() => {});
+                  }
+                });
+
+                if (changed) {
+                  const updatedCur = {
+                    ...cur,
+                    balance: bal,
+                    activeBalance: bal,
+                    totalIncome: inc,
+                    referralCommissionEarned: commTotal,
+                    claimedCommissionIds: claimed,
+                    activities: acts
+                  };
+                  saveUser(updatedCur);
+                  if (window.REMOTE_USERS_MAP) window.REMOTE_USERS_MAP[phone] = updatedCur;
+                }
+              }
+            }
+          } catch (_) {}
+        }
+
         renderPlansUI();
         if (getCurrentUser()) {
           renderAllUI();
@@ -1420,6 +1481,12 @@
         : 0;
       const derived = recBal + ordersSum;
       return Math.max(storedTotal, derived, recBal);
+    }
+
+    function getMemberOrdersVolume(m) {
+      if (!m || typeof m !== 'object') return 0;
+      if (!Array.isArray(m.orders)) return 0;
+      return m.orders.reduce((s, o) => s + Number(o?.price || 0), 0);
     }
 
     function creditPurchaseReferralCommission(buyerUser, planPrice, orderId = '') {
@@ -1484,6 +1551,26 @@
           if (window.REMOTE_USERS_MAP && window.REMOTE_USERS_MAP[upline.phone]) {
             window.REMOTE_USERS_MAP[upline.phone] = updatedUpline;
           }
+          if (FIREBASE_DB_URL && dedupKey) {
+            const commId = `${dedupKey}_L${lvl}_${upline.phone}`;
+            fetch(`${FIREBASE_DB_URL}/referralCommissions/${encodeURIComponent(commId)}.json`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                id: commId,
+                orderId: dedupKey,
+                level: lvl,
+                rate,
+                planPrice: price,
+                amount: commAmt,
+                buyerPhone: freshBuyer.phone,
+                uplinePhone: upline.phone,
+                uplineRefCode: upline.refCode || '',
+                date: getNowISTString(),
+                applied: false
+              })
+            }).catch(() => {});
+          }
           anyCredited = true;
         }
         currentCode = String(upline.invitedBy || '').trim().toUpperCase();
@@ -1544,15 +1631,23 @@
 
       const totalPartners = levels[1].length + levels[2].length + levels[3].length;
       const recSum = (arr) => arr.reduce((s, u) => s + getMemberRechargeVolume(u), 0);
+      const ordSum = (arr) => arr.reduce((s, u) => s + getMemberOrdersVolume(u), 0);
       const totalVol = recSum(levels[1]) + recSum(levels[2]) + recSum(levels[3]);
-      const earnedEst = (recSum(levels[1]) * commMap[1]) + (recSum(levels[2]) * commMap[2]) + (recSum(levels[3]) * commMap[3]);
+      const planCommCalc = Number((
+        (ordSum(levels[1]) * commMap[1]) +
+        (ordSum(levels[2]) * commMap[2]) +
+        (ordSum(levels[3]) * commMap[3])
+      ).toFixed(2));
 
       document.getElementById('team-total-partners').innerText = String(totalPartners);
       document.getElementById('team-total-volume').innerText = '₹' + Math.round(totalVol).toLocaleString('en-IN');
       const creditedComm = Number(user.referralCommissionEarned || 0);
-      const displayEarned = creditedComm > 0 ? creditedComm : earnedEst;
-      document.getElementById('team-you-earned').innerText = '₹' + Math.round(displayEarned).toLocaleString('en-IN');
-      document.getElementById('team-comm-earned').innerText = '₹' + Math.round(displayEarned).toLocaleString('en-IN');
+      const displayEarned = creditedComm > 0 ? creditedComm : planCommCalc;
+      const fmtEarned = Number.isInteger(displayEarned)
+        ? '₹' + displayEarned.toLocaleString('en-IN')
+        : '₹' + displayEarned.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      document.getElementById('team-you-earned').innerText = fmtEarned;
+      document.getElementById('team-comm-earned').innerText = fmtEarned;
 
       document.getElementById('lvl-members-count').innerText = String(list.length);
       document.getElementById('lvl-recharge-sum').innerText = '₹' + Math.round(recSum(list)).toLocaleString('en-IN');
