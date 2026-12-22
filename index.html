@@ -1009,6 +1009,22 @@
 
     <div id="modal-bank" class="modal-overlay" onclick="if(event.target===this) closeModal('modal-bank')"><div class="modal-sheet"><div class="drag-handle"></div><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;"><h3 style="font-size:16px;font-weight:800;color:var(--text-dark);"><i class="fa-solid fa-building-columns" style="color:var(--teal);"></i> Save Bank Details</h3><i class="fa-solid fa-xmark" style="font-size:17px;cursor:pointer;" onclick="closeModal('modal-bank')"></i></div><div class="input-card"><div class="input-icon"><i class="fa-solid fa-user"></i></div><div class="input-body"><span class="input-label">Account Holder Name</span><input id="bank-holder-input" class="input-field" type="text" placeholder="Enter full name" /></div></div><div class="input-card"><div class="input-icon gold"><i class="fa-solid fa-building-columns"></i></div><div class="input-body"><span class="input-label">Bank Name</span><input id="bank-name-input" class="input-field" type="text" placeholder="e.g. SBI, HDFC, PNB" /></div></div><div class="input-card"><div class="input-icon cyan"><i class="fa-solid fa-hashtag"></i></div><div class="input-body"><span class="input-label">Account Number</span><input id="bank-acc-input" class="input-field" type="text" placeholder="Enter account number" /></div></div><div class="input-card"><div class="input-icon green"><i class="fa-solid fa-code"></i></div><div class="input-body"><span class="input-label">IFSC Code</span><input id="bank-ifsc-input" class="input-field" type="text" placeholder="e.g. SBIN0001234" style="text-transform:uppercase;" /></div></div><button type="button" class="btn-primary" onclick="saveBankDetails()"><i class="fa-solid fa-floppy-disk"></i> SAVE BANK DETAILS</button></div></div>
 
+        <div id="modal-scratch" class="modal-overlay center-modal" onclick="if(event.target===this) closeModal('modal-scratch')">
+      <div class="welcome-card" style="max-width:340px;">
+        <div class="welcome-top" style="padding:20px 16px;">
+          <button type="button" class="welcome-close" onclick="closeModal('modal-scratch')">✕</button>
+          <div class="welcome-bolt-orb" style="width:68px;height:68px;font-size:28px;"><i class="fa-solid fa-gift"></i></div>
+          <h2 style="font-size:19px;font-weight:900;">Scratch Card Won!</h2>
+          <p style="font-size:12px;opacity:0.9;margin-top:4px;">Instant reward credited to your balance</p>
+        </div>
+        <div class="welcome-body" style="text-align:center;">
+          <div id="scratch-prize-amt" style="font-size:34px;font-weight:900;color:#059669;margin:6px 0 12px;">₹0</div>
+          <p style="font-size:12px;color:var(--text-muted);font-weight:700;margin-bottom:14px;">Added to Available Balance &amp; Activity</p>
+          <button type="button" class="welcome-cta" onclick="closeModal('modal-scratch')">Awesome!</button>
+        </div>
+      </div>
+    </div>
+
     <div id="solar-toast" style="position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#064e3b;color:#fff;padding:10px 16px;border-radius:999px;font-size:12.5px;font-weight:700;z-index:200;display:none;box-shadow:0 8px 24px rgba(0,0,0,0.35);max-width:90%;text-align:center;"></div>
   </div>
 
@@ -2340,35 +2356,70 @@
         : `<div class="card empty-state"><h3>${filter === 'Team Commission' ? 'No commission records yet' : 'No activity yet'}</h3></div>`;
     }
 
+    function getScratchCardsLeft(user) {
+      if (!user) return 0;
+      const ordersCount = Array.isArray(user.orders) ? user.orders.length : 0;
+      const usedCount = Number(user.scratchCardsUsed || 0);
+      const derivedFromOrders = Math.max(0, ordersCount - usedCount);
+      if (typeof user.scratchCards === 'number' || (typeof user.scratchCards === 'string' && user.scratchCards !== '')) {
+        return Math.max(0, Number(user.scratchCards || 0));
+      }
+      return derivedFromOrders;
+    }
+
     function claimScratchCard() {
       if (window.IS_SCRATCHING_CARD) return;
-      const user = getCurrentUser();
+      const latestUsers = getUsers();
+      const phone = getSessionPhone();
+      const user = latestUsers[phone] || getCurrentUser();
       if (!user) return;
-      const left = Number(user.scratchCards || 0);
+
+      const left = getScratchCardsLeft(user);
       if (left <= 0) {
         showToast('No scratch cards left! Pehle plan buy karein.', true);
         return showScreen('screen-products');
       }
+
       window.IS_SCRATCHING_CARD = true;
-      const reward = Math.floor(10 + Math.random() * 41); // ₹10 - ₹50
-      user.scratchCards = Math.max(0, left - 1);
-      user.scratchCardsUsed = Number(user.scratchCardsUsed || 0) + 1;
-      user.scratchWonTotal = Number(user.scratchWonTotal || 0) + reward;
-      user.balance = Number((Number(user.balance || 0) + reward).toFixed(2));
-      user.activeBalance = user.balance;
-      user.totalIncome = Number((Number(user.totalIncome || 0) + reward).toFixed(2));
-      user.activities = user.activities || [];
-      user.activities.unshift({
-        id: 'SCR-' + Date.now(),
+      const prizePool = [10, 12, 15, 18, 20, 25, 30, 35, 40, 45, 50];
+      const reward = prizePool[Math.floor(Math.random() * prizePool.length)];
+      const nextUsed = Number(user.scratchCardsUsed || 0) + 1;
+      const nextLeft = Math.max(0, left - 1);
+      const nextWon = Number((Number(user.scratchWonTotal || 0) + reward).toFixed(2));
+      const nextBal = Number((Number(user.balance || 0) + reward).toFixed(2));
+      const nextInc = Number((Number(user.totalIncome || 0) + reward).toFixed(2));
+      const nextActs = Array.isArray(user.activities) ? [...user.activities] : [];
+
+      nextActs.unshift({
+        id: 'SCR-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
         title: 'Scratch Card Reward',
         amount: reward,
         type: 'reward',
         date: getNowISTString()
       });
-      saveUser(user);
+
+      const updatedUser = {
+        ...user,
+        scratchCards: nextLeft,
+        scratchCardsUsed: nextUsed,
+        scratchWonTotal: nextWon,
+        balance: nextBal,
+        activeBalance: nextBal,
+        totalIncome: nextInc,
+        activities: nextActs
+      };
+
+      saveUser(updatedUser);
+      if (window.REMOTE_USERS_MAP && updatedUser.phone) {
+        window.REMOTE_USERS_MAP[updatedUser.phone] = updatedUser;
+      }
+
       renderAllUI();
-      showToast(`Badhai ho! Scratch card se ₹${reward} balance mein add hue!`);
-      setTimeout(() => { window.IS_SCRATCHING_CARD = false; }, 600);
+      const prizeEl = document.getElementById('scratch-prize-amt');
+      if (prizeEl) prizeEl.innerText = `+₹${reward}`;
+      openModal('modal-scratch');
+      showToast(`Scratch card se ₹${reward} mila!`);
+      setTimeout(() => { window.IS_SCRATCHING_CARD = false; }, 450);
     }
 
     function renderScratchUI() {
@@ -2376,12 +2427,9 @@
       const sec = document.getElementById('screen-scratch');
       if (!user || !sec) return;
 
-      const ordersCount = Array.isArray(user.orders) ? user.orders.length : 0;
       const usedCount = Number(user.scratchCardsUsed || 0);
       const wonTotal = Number(user.scratchWonTotal || 0);
-      const storedLeft = user.scratchCards;
-      const derivedLeft = Math.max(0, ordersCount - usedCount);
-      const cardsLeft = typeof storedLeft !== 'undefined' ? Math.max(0, Number(storedLeft || 0)) : derivedLeft;
+      const cardsLeft = getScratchCardsLeft(user);
 
       const topBadge = sec.querySelector('.top-bar .pill-badge');
       if (topBadge) topBadge.innerHTML = `<i class="fa-solid fa-bolt" style="color:#f5b301;"></i> ${cardsLeft}`;
