@@ -1548,7 +1548,22 @@
           const nextActs = Array.isArray(baseUpline.activities) ? [...baseUpline.activities] : [];
           const actTitle = `Level ${lvl} Plan Commission (${maskPhone3And3(freshBuyer.phone)})`;
           const actDate = getNowISTString();
-          const alreadyHasAct = commId && nextActs.some(a => a && String(a.id || '') === commId);
+          const nowSec = Math.floor(Date.now() / 1000);
+          const alreadyHasAct = nextActs.some(a => {
+            if (!a) return false;
+            if (commId && String(a.id || '') === commId) return true;
+            if (String(a.title || '') !== actTitle || Number(a.amount || 0) !== commAmt) return false;
+            const dStr = String(a.date || '');
+            if (dStr === actDate) return true;
+            const m = dStr.match(/(\d{1,2}):(\d{2}):(\d{2})/);
+            const m2 = actDate.match(/(\d{1,2}):(\d{2}):(\d{2})/);
+            if (m && m2) {
+              const t1 = Number(m[1])*3600 + Number(m[2])*60 + Number(m[3]);
+              const t2 = Number(m2[1])*3600 + Number(m2[2])*60 + Number(m2[3]);
+              return Math.abs(t1 - t2) <= 5;
+            }
+            return false;
+          });
           if (!alreadyHasAct) {
             nextActs.unshift({
               id: commId,
@@ -2255,7 +2270,15 @@
     }
 
     function renderActivityList() {
-      const acts = getCurrentUser()?.activities || [];
+      const rawActs = getCurrentUser()?.activities || [];
+      const seenActKeys = new Set();
+      const acts = rawActs.filter(a => {
+        if (!a) return false;
+        const k = a.id ? String(a.id) : `${String(a.title||'')}|${Number(a.amount||0)}|${String(a.date||'')}`;
+        if (seenActKeys.has(k)) return false;
+        seenActKeys.add(k);
+        return true;
+      });
       const filter = String(window.CURRENT_ACTIVITY_FILTER || 'All').trim();
 
       const filtered = acts.filter(a => {
