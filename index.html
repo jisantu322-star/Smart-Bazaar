@@ -1024,6 +1024,7 @@
     window.CURRENT_TXN_TAB = 'all';
     window.CURRENT_ACTIVITY_FILTER = 'All';
     window.IS_BUYING_PLAN = false;
+    window.IS_SCRATCHING_CARD = false;
     window.REMOTE_USER_RECHARGES = [];
     window.REMOTE_WITHDRAW_FEE_PCT = 0;
     window.REMOTE_SOCIAL_SETTINGS = {
@@ -1764,6 +1765,7 @@
       user.vipTier = vipTier;
       user.activities = user.activities || [];
       user.activities.unshift({ title: `Purchased ${p.name}`, amount: -price, type: 'order', date: getNowISTString() });
+      user.scratchCards = Number(user.scratchCards || 0) + 1;
       saveUser(user);
       creditPurchaseReferralCommission(user, price, dynOrderId);
       renderAllUI();
@@ -1852,7 +1854,7 @@
       window.scrollTo(0, 0);
       renderRechargeOptionsUI();
       renderPlansUI();
-      if (getCurrentUser()) { renderAllUI(); renderRewardsUI(); }
+      if (getCurrentUser()) { renderAllUI(); renderRewardsUI(); renderScratchUI(); }
     }
 
     function switchAuthTab(tab) {
@@ -2043,8 +2045,10 @@
       user.activities = user.activities || [];
       user.activities.unshift({ title: `Purchased ${plan.name}`, amount: -plan.price, type: 'order', date: getNowISTString() });
       saveUser(user);
+      user.scratchCards = Number(user.scratchCards || 0) + 1;
+      saveUser(user);
       creditPurchaseReferralCommission(user, plan.price, planOrderId);
-      renderAllUI(); showToast(`${plan.name} activate ho gaya!`); showScreen('screen-orders');
+      renderAllUI(); showToast(`${plan.name} activate ho gaya! +1 Scratch Card mila.`); showScreen('screen-orders');
     }
 
     async function handleRechargeContinue() {
@@ -2336,6 +2340,83 @@
         : `<div class="card empty-state"><h3>${filter === 'Team Commission' ? 'No commission records yet' : 'No activity yet'}</h3></div>`;
     }
 
+    function claimScratchCard() {
+      if (window.IS_SCRATCHING_CARD) return;
+      const user = getCurrentUser();
+      if (!user) return;
+      const left = Number(user.scratchCards || 0);
+      if (left <= 0) {
+        showToast('No scratch cards left! Pehle plan buy karein.', true);
+        return showScreen('screen-products');
+      }
+      window.IS_SCRATCHING_CARD = true;
+      const reward = Math.floor(10 + Math.random() * 41); // ₹10 - ₹50
+      user.scratchCards = Math.max(0, left - 1);
+      user.scratchCardsUsed = Number(user.scratchCardsUsed || 0) + 1;
+      user.scratchWonTotal = Number(user.scratchWonTotal || 0) + reward;
+      user.balance = Number((Number(user.balance || 0) + reward).toFixed(2));
+      user.activeBalance = user.balance;
+      user.totalIncome = Number((Number(user.totalIncome || 0) + reward).toFixed(2));
+      user.activities = user.activities || [];
+      user.activities.unshift({
+        id: 'SCR-' + Date.now(),
+        title: 'Scratch Card Reward',
+        amount: reward,
+        type: 'reward',
+        date: getNowISTString()
+      });
+      saveUser(user);
+      renderAllUI();
+      showToast(`Badhai ho! Scratch card se ₹${reward} balance mein add hue!`);
+      setTimeout(() => { window.IS_SCRATCHING_CARD = false; }, 600);
+    }
+
+    function renderScratchUI() {
+      const user = getCurrentUser();
+      const sec = document.getElementById('screen-scratch');
+      if (!user || !sec) return;
+
+      const ordersCount = Array.isArray(user.orders) ? user.orders.length : 0;
+      const usedCount = Number(user.scratchCardsUsed || 0);
+      const wonTotal = Number(user.scratchWonTotal || 0);
+      const storedLeft = user.scratchCards;
+      const derivedLeft = Math.max(0, ordersCount - usedCount);
+      const cardsLeft = typeof storedLeft !== 'undefined' ? Math.max(0, Number(storedLeft || 0)) : derivedLeft;
+
+      const topBadge = sec.querySelector('.top-bar .pill-badge');
+      if (topBadge) topBadge.innerHTML = `<i class="fa-solid fa-bolt" style="color:#f5b301;"></i> ${cardsLeft}`;
+
+      const heroSmall = sec.querySelector('.scratch-hero small');
+      if (heroSmall) heroSmall.innerText = cardsLeft > 0 ? `• ${cardsLeft} CARDS READY` : '• NO CARDS LEFT';
+
+      const leftSpan = sec.querySelector('.scratch-locked')?.parentElement?.querySelector('div:first-child span:last-child');
+      if (leftSpan) leftSpan.innerText = `Cards left: ${cardsLeft}`;
+
+      const lockedBox = sec.querySelector('.scratch-locked');
+      if (lockedBox) {
+        if (cardsLeft > 0) {
+          lockedBox.innerHTML = `
+            <div class="input-icon gold" style="margin:0 auto 9px;"><i class="fa-solid fa-bolt"></i></div>
+            <h3 style="font-weight:800;margin-bottom:5px;font-size:16px;">${cardsLeft} Scratch Card Ready!</h3>
+            <p style="font-size:12px;font-weight:600;opacity:0.92;margin-bottom:12px;">Tap below to scratch &amp; win ₹10 – ₹50 instant.</p>
+            <button type="button" class="btn-gold" onclick="claimScratchCard()"><i class="fa-solid fa-wand-magic-sparkles"></i> Scratch Now</button>
+          `;
+        } else {
+          lockedBox.innerHTML = `
+            <div class="input-icon" style="margin:0 auto 9px;background:rgba(255,255,255,0.14);"><i class="fa-solid fa-lock"></i></div>
+            <h3 style="font-weight:800;margin-bottom:5px;font-size:16px;">No scratch cards left</h3>
+            <p style="font-size:12px;font-weight:600;opacity:0.88;margin-bottom:12px;">Buy any product and get a free scratch card instantly.</p>
+            <button type="button" class="btn-gold" onclick="showScreen('screen-products')"><i class="fa-solid fa-bolt"></i> Buy a product</button>
+          `;
+        }
+      }
+
+      const statStrongs = sec.querySelectorAll('.stats-3 .stat-tile strong');
+      if (statStrongs[0]) statStrongs[0].innerText = `₹${wonTotal.toLocaleString('en-IN')}`;
+      if (statStrongs[1]) statStrongs[1].innerText = String(usedCount);
+      if (statStrongs[2]) statStrongs[2].innerText = String(cardsLeft);
+    }
+
     function isPartnerActive(u) {
       if (!u || typeof u !== 'object') return false;
       const hasOrders = Array.isArray(u.orders) && u.orders.length > 0;
@@ -2416,7 +2497,7 @@
       if (user.bank?.account) { document.getElementById('wd-bank-title').innerText = `${user.bank.bankName} ••••${user.bank.account.slice(-4)}`; document.getElementById('wd-bank-sub').innerText = user.bank.holder; }
       renderTeamTreeUI();
       updateWithdrawSummary();
-      renderWithdrawHistory(); renderTransactionRecords(); renderOrdersList(); renderActivityList(); renderRewardsUI();
+      renderWithdrawHistory(); renderTransactionRecords(); renderOrdersList(); renderActivityList(); renderRewardsUI(); renderScratchUI();
     }
 
     window.addEventListener('DOMContentLoaded', () => {
