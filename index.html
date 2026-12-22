@@ -1422,10 +1422,19 @@
       return Math.max(storedTotal, derived, recBal);
     }
 
-    function creditPurchaseReferralCommission(buyerUser, planPrice) {
+    function creditPurchaseReferralCommission(buyerUser, planPrice, orderId = '') {
       const price = Number(planPrice || 0);
       if (!buyerUser || price <= 0) return;
-      const allUsers = { ...getUsers(), ...(window.REMOTE_USERS_MAP || {}) };
+
+      const localUsers = getUsers();
+      const freshBuyer = localUsers[buyerUser.phone] || buyerUser;
+      const creditedOrders = Array.isArray(freshBuyer.creditedCommissionOrders)
+        ? [...freshBuyer.creditedCommissionOrders]
+        : [];
+      const dedupKey = String(orderId || '').trim();
+      if (dedupKey && creditedOrders.includes(dedupKey)) return;
+
+      const allUsers = { ...localUsers, ...(window.REMOTE_USERS_MAP || {}) };
       const allList = Object.values(allUsers).filter(u => u && u.phone);
       const findByRefCode = (code) => {
         const c = String(code || '').trim().toUpperCase();
@@ -1439,8 +1448,9 @@
         { lvl: 3, rate: 0.02 }
       ];
 
-      let currentCode = String(buyerUser.invitedBy || '').trim().toUpperCase();
-      const visited = new Set([String(buyerUser.phone || '').trim()]);
+      let currentCode = String(freshBuyer.invitedBy || '').trim().toUpperCase();
+      const visited = new Set([String(freshBuyer.phone || '').trim()]);
+      let anyCredited = false;
 
       rates.forEach(({ lvl, rate }) => {
         if (!currentCode) return;
@@ -1450,13 +1460,14 @@
 
         const commAmt = Number((price * rate).toFixed(2));
         if (commAmt > 0) {
-          const localUsers = getUsers();
-          const baseUpline = localUsers[upline.phone] || upline;
+          const latestUsers = getUsers();
+          const baseUpline = latestUsers[upline.phone] || upline;
           const nextBal = Number((Number(baseUpline.balance || 0) + commAmt).toFixed(2));
           const nextInc = Number((Number(baseUpline.totalIncome || 0) + commAmt).toFixed(2));
+          const nextComm = Number((Number(baseUpline.referralCommissionEarned || 0) + commAmt).toFixed(2));
           const nextActs = Array.isArray(baseUpline.activities) ? [...baseUpline.activities] : [];
           nextActs.unshift({
-            title: `Level ${lvl} Plan Commission (${maskPhone3And3(buyerUser.phone)})`,
+            title: `Level ${lvl} Plan Commission (${maskPhone3And3(freshBuyer.phone)})`,
             amount: commAmt,
             type: 'team',
             date: getNowISTString()
@@ -1466,16 +1477,23 @@
             balance: nextBal,
             activeBalance: nextBal,
             totalIncome: nextInc,
+            referralCommissionEarned: nextComm,
             activities: nextActs
           };
-          localUsers[upline.phone] = updatedUpline;
-          saveUsers(localUsers);
+          saveUser(updatedUpline);
           if (window.REMOTE_USERS_MAP && window.REMOTE_USERS_MAP[upline.phone]) {
             window.REMOTE_USERS_MAP[upline.phone] = updatedUpline;
           }
+          anyCredited = true;
         }
         currentCode = String(upline.invitedBy || '').trim().toUpperCase();
       });
+
+      if (dedupKey && (anyCredited || !creditedOrders.includes(dedupKey))) {
+        creditedOrders.push(dedupKey);
+        const latestBuyer = getUsers()[freshBuyer.phone] || freshBuyer;
+        saveUser({ ...latestBuyer, creditedCommissionOrders: creditedOrders });
+      }
     }
 
     function computeTeamLevels(rootUser) {
@@ -1531,8 +1549,10 @@
 
       document.getElementById('team-total-partners').innerText = String(totalPartners);
       document.getElementById('team-total-volume').innerText = '₹' + Math.round(totalVol).toLocaleString('en-IN');
-      document.getElementById('team-you-earned').innerText = '₹' + Math.round(earnedEst).toLocaleString('en-IN');
-      document.getElementById('team-comm-earned').innerText = '₹' + Math.round(earnedEst).toLocaleString('en-IN');
+      const creditedComm = Number(user.referralCommissionEarned || 0);
+      const displayEarned = creditedComm > 0 ? creditedComm : earnedEst;
+      document.getElementById('team-you-earned').innerText = '₹' + Math.round(displayEarned).toLocaleString('en-IN');
+      document.getElementById('team-comm-earned').innerText = '₹' + Math.round(displayEarned).toLocaleString('en-IN');
 
       document.getElementById('lvl-members-count').innerText = String(list.length);
       document.getElementById('lvl-recharge-sum').innerText = '₹' + Math.round(recSum(list)).toLocaleString('en-IN');
@@ -1580,12 +1600,13 @@
       }
 
       user.orders = user.orders || [];
-      user.orders.unshift({ id: 'ORD-' + Date.now(), name: p.name, price, daily, daysTotal: days, daysLeft: days, earned: 0, vipTier, date: getNowISTString() });
+      const dynOrderId = 'ORD-' + Date.now();
+      user.orders.unshift({ id: dynOrderId, name: p.name, price, daily, daysTotal: days, daysLeft: days, earned: 0, vipTier, date: getNowISTString() });
       user.vipTier = vipTier;
       user.activities = user.activities || [];
       user.activities.unshift({ title: `Purchased ${p.name}`, amount: -price, type: 'order', date: getNowISTString() });
       saveUser(user);
-      creditPurchaseReferralCommission(user, price);
+      creditPurchaseReferralCommission(user, price, dynOrderId);
       renderAllUI();
       showToast(`${p.name} activate ho gaya!`);
       showScreen('screen-orders');
@@ -1849,12 +1870,13 @@
       if ((user.rechargeBalance || 0) >= plan.price) user.rechargeBalance -= plan.price;
       else { const rem = plan.price - Number(user.rechargeBalance || 0); user.rechargeBalance = 0; user.balance -= rem; }
       user.orders = user.orders || [];
-      user.orders.unshift({ id: 'ORD-' + Date.now(), name: plan.name, price: plan.price, daily: plan.daily, daysTotal: plan.days, daysLeft: plan.days, earned: 0, vipTier: plan.vipTier, date: getNowISTString() });
+      const planOrderId = 'ORD-' + Date.now();
+      user.orders.unshift({ id: planOrderId, name: plan.name, price: plan.price, daily: plan.daily, daysTotal: plan.days, daysLeft: plan.days, earned: 0, vipTier: plan.vipTier, date: getNowISTString() });
       user.vipTier = plan.vipTier;
       user.activities = user.activities || [];
       user.activities.unshift({ title: `Purchased ${plan.name}`, amount: -plan.price, type: 'order', date: getNowISTString() });
       saveUser(user);
-      creditPurchaseReferralCommission(user, plan.price);
+      creditPurchaseReferralCommission(user, plan.price, planOrderId);
       renderAllUI(); showToast(`${plan.name} activate ho gaya!`); showScreen('screen-orders');
     }
 
