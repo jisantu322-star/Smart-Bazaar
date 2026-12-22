@@ -1023,6 +1023,7 @@
     window.CURRENT_TEAM_LEVEL = 1;
     window.CURRENT_TXN_TAB = 'all';
     window.CURRENT_ACTIVITY_FILTER = 'All';
+    window.IS_BUYING_PLAN = false;
     window.REMOTE_USER_RECHARGES = [];
     window.REMOTE_WITHDRAW_FEE_PCT = 0;
     window.REMOTE_SOCIAL_SETTINGS = {
@@ -1417,7 +1418,16 @@
                   const targetPhone = String(entry.uplinePhone || '').replace(/\D/g, '');
                   const cid = String(entry.id || k || '').trim();
                   if (targetPhone !== String(phone).replace(/\D/g, '') || !cid) return;
-                  if (claimed.includes(cid) || entry.applied === true) return;
+                  const entryTitle = `Level ${entry.level || 1} Plan Commission (${maskPhone3And3(entry.buyerPhone || '')})`;
+                  const entryAmt = Number(entry.amount || 0);
+                  const entryDate = entry.date || '';
+                  const alreadyInActs = acts.some(a =>
+                    a && (
+                      String(a.id || '') === cid ||
+                      (String(a.title || '') === entryTitle && Number(a.amount || 0) === entryAmt && (!entryDate || String(a.date || '') === entryDate))
+                    )
+                  );
+                  if (claimed.includes(cid) || entry.applied === true || alreadyInActs) return;
 
                   const amt = Number(entry.amount || 0);
                   if (amt > 0) {
@@ -1425,10 +1435,11 @@
                     inc = Number((inc + amt).toFixed(2));
                     commTotal = Number((commTotal + amt).toFixed(2));
                     acts.unshift({
-                      title: `Level ${entry.level || 1} Plan Commission (${maskPhone3And3(entry.buyerPhone || '')})`,
+                      id: cid,
+                      title: entryTitle,
                       amount: amt,
                       type: 'team',
-                      date: entry.date || getNowISTString()
+                      date: entryDate || getNowISTString()
                     });
                     claimed.push(cid);
                     changed = true;
@@ -1533,13 +1544,20 @@
           const nextBal = Number((Number(baseUpline.balance || 0) + commAmt).toFixed(2));
           const nextInc = Number((Number(baseUpline.totalIncome || 0) + commAmt).toFixed(2));
           const nextComm = Number((Number(baseUpline.referralCommissionEarned || 0) + commAmt).toFixed(2));
+          const commId = dedupKey ? `${dedupKey}_L${lvl}_${upline.phone}` : '';
           const nextActs = Array.isArray(baseUpline.activities) ? [...baseUpline.activities] : [];
-          nextActs.unshift({
-            title: `Level ${lvl} Plan Commission (${maskPhone3And3(freshBuyer.phone)})`,
-            amount: commAmt,
-            type: 'team',
-            date: getNowISTString()
-          });
+          const actTitle = `Level ${lvl} Plan Commission (${maskPhone3And3(freshBuyer.phone)})`;
+          const actDate = getNowISTString();
+          const alreadyHasAct = commId && nextActs.some(a => a && String(a.id || '') === commId);
+          if (!alreadyHasAct) {
+            nextActs.unshift({
+              id: commId,
+              title: actTitle,
+              amount: commAmt,
+              type: 'team',
+              date: actDate
+            });
+          }
           const updatedUpline = {
             ...baseUpline,
             balance: nextBal,
@@ -1568,7 +1586,7 @@
                 uplinePhone: upline.phone,
                 uplineRefCode: upline.refCode || '',
                 date: getNowISTString(),
-                applied: false
+                applied: true
               })
             }).catch(() => {});
           }
@@ -1673,9 +1691,12 @@
     }
 
     function buyDynamicPlan(idx) {
+      if (window.IS_BUYING_PLAN) return;
       const user = getCurrentUser();
       const p = (window.REMOTE_PLANS || [])[idx];
       if (!user || !p) return;
+      window.IS_BUYING_PLAN = true;
+      setTimeout(() => { window.IS_BUYING_PLAN = false; }, 2500);
 
       const price = Number(p.price || 0);
       const daily = Number(p.daily || 0);
@@ -1965,7 +1986,10 @@
     }
 
     function buyPlan(planKey) {
+      if (window.IS_BUYING_PLAN) return;
       const user = getCurrentUser(); const plan = PLANS[planKey]; if (!user || !plan) return;
+      window.IS_BUYING_PLAN = true;
+      setTimeout(() => { window.IS_BUYING_PLAN = false; }, 2500);
       const available = Number(user.rechargeBalance || 0) + Number(user.balance || 0);
       if (available < plan.price) { setRecharge(plan.price); showToast(`Balance kam hai! Pehle ₹${plan.price} recharge karein.`, true); return showScreen('screen-recharge'); }
       if ((user.rechargeBalance || 0) >= plan.price) user.rechargeBalance -= plan.price;
