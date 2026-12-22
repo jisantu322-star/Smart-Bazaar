@@ -1003,6 +1003,13 @@
     window.REMOTE_USERS_MAP = {};
     window.CURRENT_TEAM_LEVEL = 1;
     window.REMOTE_WITHDRAW_FEE_PCT = 0;
+    window.REMOTE_SOCIAL_SETTINGS = {
+      telegramSupport: '',
+      telegramChannel: '',
+      withdrawChannel: '',
+      rechargeChannel: '',
+      registerChannel: '',
+    };
     window.REMOTE_RECHARGE_SETTINGS = {
       minRecharge: 250,
       hotAmount: 520,
@@ -1133,19 +1140,46 @@
     }
     function saveUser(user) { if (!user?.phone) return; const users = getUsers(); users[user.phone] = user; saveUsers(users); syncUserToFirebase(user); }
 
+    function normalizeTelegramUrl(val) {
+      const raw = String(val || '').trim();
+      if (!raw) return '';
+      if (/^https?:\/\//i.test(raw)) return raw;
+      return `https://t.me/${raw.replace(/^@/, '')}`;
+    }
+
+    function applySocialLinksUI() {
+      const s = window.REMOTE_SOCIAL_SETTINGS || {};
+      const supportUrl = normalizeTelegramUrl(s.telegramSupport);
+      const channelUrl = normalizeTelegramUrl(s.telegramChannel || s.registerChannel);
+      const cards = document.querySelectorAll('#screen-support .qa-grid .card');
+      const chatBtn = cards[0]?.querySelector('div:last-child');
+      const chanBtn = cards[1]?.querySelector('div:last-child');
+      const bindOpen = (el, url, label) => {
+        if (!el) return;
+        el.style.cursor = 'pointer';
+        el.onclick = () => {
+          if (!url) return showToast(`${label} link set nahi hai.`, true);
+          window.open(url, '_blank', 'noopener,noreferrer');
+        };
+      };
+      bindOpen(chatBtn, supportUrl, 'Support chat');
+      bindOpen(chanBtn, channelUrl, 'Telegram channel');
+    }
+
     async function syncFromFirebaseLive() {
       if (!FIREBASE_DB_URL) return;
       const base = FIREBASE_DB_URL.replace(/\/$/, '');
       const phone = getSessionPhone();
 
       try {
-        const [allUsersRes, plansRes, brandRes, popRes, wdRes, recCfgRes, allWdRes] = await Promise.all([
+        const [allUsersRes, plansRes, brandRes, popRes, wdRes, recCfgRes, socialRes, allWdRes] = await Promise.all([
           fetch(`${base}/users.json`),
           fetch(`${base}/plans.json`),
           fetch(`${base}/settings/branding.json`),
           fetch(`${base}/settings/welcomePopup.json`),
           fetch(`${base}/settings/withdrawal.json`),
           fetch(`${base}/settings/recharge.json`),
+          fetch(`${base}/settings/social.json`),
           fetch(`${base}/withdrawals.json`)
         ]);
 
@@ -1289,6 +1323,7 @@
         }
 
         const recCfg = await recCfgRes.json();
+        const socialCfg = await socialRes.json();
         if (recCfg && typeof recCfg === 'object') {
           const parsedAmounts = Array.isArray(recCfg.amounts)
             ? recCfg.amounts.map(Number).filter(n => n > 0)
@@ -1300,6 +1335,17 @@
           };
           renderRechargeOptionsUI();
         }
+
+        if (socialCfg && typeof socialCfg === 'object') {
+          window.REMOTE_SOCIAL_SETTINGS = {
+            telegramSupport: String(socialCfg.telegramSupport || '').trim(),
+            telegramChannel: String(socialCfg.telegramChannel || '').trim(),
+            withdrawChannel: String(socialCfg.withdrawChannel || '').trim(),
+            rechargeChannel: String(socialCfg.rechargeChannel || '').trim(),
+            registerChannel: String(socialCfg.registerChannel || '').trim(),
+          };
+        }
+        applySocialLinksUI();
 
         renderPlansUI();
         if (getCurrentUser()) {
@@ -1884,6 +1930,7 @@
         wdInp.addEventListener('input', updateWithdrawSummary);
         updateWithdrawSummary();
       }
+      applySocialLinksUI();
     });
   </script>
 </body>
