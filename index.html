@@ -2092,7 +2092,7 @@
       saveUsers(users);
       localStorage.setItem(STORAGE_SESSION, phone);
       if (remember) localStorage.setItem(STORAGE_REMEMBER, phone); else localStorage.removeItem(STORAGE_REMEMBER);
-      showToast('Login successful!'); showScreen('screen-home'); openModal('modal-welcome'); syncFromFirebaseLive();
+      const loggedUser = getCurrentUser(); if (loggedUser) applyDailyIncomeIfDue(loggedUser); showToast('Login successful!'); showScreen('screen-home'); openModal('modal-welcome'); syncFromFirebaseLive();
     }
 
     function handleLogout() {
@@ -2104,10 +2104,25 @@
       refreshCaptcha();
     }
 
+    function getISTHourMinute() {
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Kolkata',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      }).formatToParts(new Date());
+      const h = Number(parts.find(p => p.type === 'hour')?.value || 0);
+      const m = Number(parts.find(p => p.type === 'minute')?.value || 0);
+      return { h, m };
+    }
+
     function applyDailyIncomeIfDue(user) {
       if (!user || !Array.isArray(user.orders) || !user.orders.length) return false;
       const today = getTodayIST();
       if (user.lastIncomeDate === today) return false;
+      const { h } = getISTHourMinute();
+      // Only credit daily income at or after 12:00 AM IST (midnight)
+      if (h < 0) return false;
       let credited = 0;
       user.orders.forEach(o => { if (o.daysLeft > 0) { credited += Number(o.daily || 0); o.daysLeft -= 1; o.earned = Number(o.earned || 0) + Number(o.daily || 0); } });
       user.lastIncomeDate = today;
@@ -2119,6 +2134,32 @@
       }
       saveUser(user);
       return credited > 0;
+    }
+
+    function scheduleMidnightIncomeTick() {
+      const runTick = () => {
+        const phone = getSessionPhone();
+        if (!phone) return;
+        const users = getUsers();
+        const u = users[phone];
+        if (!u) return;
+        if (applyDailyIncomeIfDue(u)) {
+          renderAllUI();
+          showToast('Daily income credit ho gaya!');
+        }
+      };
+      // Check every 30s so if user keeps app open across 12:00 AM IST, it credits automatically
+      setInterval(runTick, 30000);
+      // Also align a exact timeout to next 00:00:02 IST
+      const now = new Date();
+      const istNow = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+      const nextMidnight = new Date(istNow);
+      nextMidnight.setHours(24, 0, 2, 0);
+      const waitMs = Math.max(1000, nextMidnight.getTime() - istNow.getTime());
+      setTimeout(() => {
+        runTick();
+        setInterval(runTick, 24 * 60 * 60 * 1000);
+      }, waitMs);
     }
 
     function openBankModal() {
@@ -2713,6 +2754,7 @@
       applySocialLinksUI();
       tickTopPlanTimer();
       setInterval(tickTopPlanTimer, 1000);
+      scheduleMidnightIncomeTick();
     });
   </script>
 </body>
